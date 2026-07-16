@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Azure SWA 認証テスト</title>
+    <style>
+        body { font-family: sans-serif; padding: 30px; background-color: #f8fafc; color: #1e293b; }
+        .card { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); max-width: 500px; margin-top: 20px; }
+        .success { color: #15803d; font-weight: bold; }
+        pre { background: #f1f5f9; padding: 10px; border-radius: 4px; overflow-x: auto; }
+    </style>
+</head>
+<body>
+    <h1>🔒 認証検証ページ</h1>
+    <p class="success">✓ Microsoft Entra IDでのサインインに成功しました！</p>
+    
+    <div class="card">
+        <h3>👤 ログイン中のユーザー情報</h3>
+        <p><strong>メールアドレス:</strong> <span id="user-email">読み込み中...</span></p>
+        <p><strong>割り当てられたロール:</strong> <span id="user-roles">読み込み中...</span></p>
+    </div>
+
+    <script>
+        // SWAが自動で用意するログイン情報APIを叩く
+        fetch('/.auth/me')
+            .then(response => response.json())
+            .then(data => {
+                const clientPrincipal = data.clientPrincipal;
+                if (clientPrincipal) {
+                    document.getElementById('user-email').innerText = clientPrincipal.userDetails;
+                    document.getElementById('user-roles').innerText = clientPrincipal.userRoles.join(', ');
+                } else {
+                    document.getElementById('user-email').innerText = 'ユーザー情報が見つかりません（未ログイン）';
+                }
+            })
+            .catch(err => {
+                document.getElementById('user-email').innerText = 'エラーが発生しました';
+                console.error(err);
+            });
+    </script>
+</body>
+</html>
