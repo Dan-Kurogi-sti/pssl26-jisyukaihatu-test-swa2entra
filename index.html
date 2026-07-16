@@ -3,41 +3,133 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Azure SWA 認証テスト</title>
+    <title>認証・認可 検証ページ</title>
     <style>
-        body { font-family: sans-serif; padding: 30px; background-color: #f8fafc; color: #1e293b; }
-        .card { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); max-width: 500px; margin-top: 20px; }
-        .success { color: #15803d; font-weight: bold; }
-        pre { background: #f1f5f9; padding: 10px; border-radius: 4px; overflow-x: auto; }
+        body { 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            background-color: #f4f7f6; 
+            color: #333; 
+            margin: 0; 
+            padding: 40px 20px;
+        }
+        .container { 
+            max-width: 650px; 
+            margin: 0 auto; 
+            background: white; 
+            padding: 30px 40px; 
+            border-radius: 10px; 
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1); 
+        }
+        h1 { color: #2c3e50; font-size: 24px; border-bottom: 2px solid #eee; padding-bottom: 10px; }
+        .success-msg { color: #27ae60; font-weight: bold; margin-bottom: 20px; }
+        .info-box { 
+            background: #f8f9fa; 
+            padding: 15px 20px; 
+            border-radius: 8px; 
+            border-left: 4px solid #3b82f6;
+            margin-bottom: 25px;
+        }
+        .info-box h3 { margin-top: 0; color: #1e40af; font-size: 18px; }
+        
+        /* バックエンドからのメッセージ表示用ブロック */
+        .api-box { 
+            padding: 25px 20px; 
+            font-size: 18px; 
+            font-weight: bold; 
+            border-radius: 8px; 
+            text-align: center; 
+            white-space: pre-wrap; /* 改行を反映させる */
+            background-color: #e2e8f0; 
+            color: #475569;
+            min-height: 50px;
+        }
+        
+        .logout-btn { 
+            display: inline-block; 
+            margin-top: 30px; 
+            padding: 10px 20px; 
+            background: #e74c3c; 
+            color: white; 
+            text-decoration: none; 
+            border-radius: 5px; 
+            font-weight: bold;
+            transition: background 0.3s;
+        }
+        .logout-btn:hover { background: #c0392b; }
     </style>
 </head>
 <body>
-    <h1>🔒 認証検証ページ</h1>
-    <p class="success">✓ Microsoft Entra IDでのサインインに成功しました！</p>
-    
-    <div class="card">
-        <h3>👤 ログイン中のユーザー情報</h3>
-        <p><strong>メールアドレス:</strong> <span id="user-email">読み込み中...</span></p>
-        <p><strong>割り当てられたロール:</strong> <span id="user-roles">読み込み中...</span></p>
+
+    <div class="container">
+        <h1>🔒 認証・認可 結合テスト</h1>
+        <p class="success-msg">✓ Microsoft Entra IDでのサインインに成功しました！</p>
+
+        <div class="info-box">
+            <h3>👤 SWAが認識しているユーザー情報</h3>
+            <p><strong>メールアドレス:</strong> <span id="user-email">読み込み中...</span></p>
+            <p><strong>割り当てられたロール:</strong> <span id="user-roles">読み込み中...</span></p>
+        </div>
+
+        <h3>⚙️ バックエンド (FastAPI) の判定結果</h3>
+        <div id="api-result" class="api-box">
+            バックエンドAPIに問い合わせ中...
+        </div>
+
+        <a href="/.auth/logout" class="logout-btn">ログアウトして別アカウントでテスト</a>
     </div>
 
     <script>
-        // SWAが自動で用意するログイン情報APIを叩く
-        fetch('/.auth/me')
-            .then(response => response.json())
-            .then(data => {
-                const clientPrincipal = data.clientPrincipal;
-                if (clientPrincipal) {
-                    document.getElementById('user-email').innerText = clientPrincipal.userDetails;
-                    document.getElementById('user-roles').innerText = clientPrincipal.userRoles.join(', ');
+        // 1. SWAの認証情報エンドポイント（/.auth/me）を呼び出す処理
+        async function fetchFrontendUserInfo() {
+            try {
+                const response = await fetch('/.auth/me');
+                const payload = await response.json();
+
+                if (payload.clientPrincipal) {
+                    document.getElementById('user-email').innerText = payload.clientPrincipal.userDetails;
+                    document.getElementById('user-roles').innerText = payload.clientPrincipal.userRoles.join(', ');
                 } else {
-                    document.getElementById('user-email').innerText = 'ユーザー情報が見つかりません（未ログイン）';
+                    document.getElementById('user-email').innerText = "未取得";
+                    document.getElementById('user-roles').innerText = "-";
                 }
-            })
-            .catch(err => {
-                document.getElementById('user-email').innerText = 'エラーが発生しました';
-                console.error(err);
-            });
+            } catch (error) {
+                console.error("フロントエンド情報の取得エラー", error);
+            }
+        }
+
+        // 2. バックエンド（FastAPI）を呼び出して出し分け結果を取得する処理
+        async function fetchBackendContent() {
+            const resultDiv = document.getElementById('api-result');
+            try {
+                const response = await fetch('/api/content');
+                const data = await response.json();
+
+                if (response.ok) {
+                    // 通信成功（Developer または User として許可された場合）
+                    resultDiv.innerText = data.message;
+                    resultDiv.style.color = "#065f46";
+                    resultDiv.style.backgroundColor = "#d1fae5";
+                    resultDiv.style.border = "2px solid #34d399";
+                } else {
+                    // 拒否された場合（403 権限なし など）
+                    resultDiv.innerText = data.message;
+                    resultDiv.style.color = "#991b1b";
+                    resultDiv.style.backgroundColor = "#fee2e2";
+                    resultDiv.style.border = "2px solid #f87171";
+                }
+            } catch (error) {
+                resultDiv.innerText = "⚠️ バックエンドAPIとの通信に失敗しました。\n(デプロイ中、または設定ミスの可能性があります)";
+                resultDiv.style.color = "#9a3412";
+                resultDiv.style.backgroundColor = "#ffedd5";
+            }
+        }
+
+        // 画面が読み込まれたら2つの処理を同時に実行
+        window.onload = () => {
+            fetchFrontendUserInfo();
+            fetchBackendContent();
+        };
     </script>
+
 </body>
 </html>
