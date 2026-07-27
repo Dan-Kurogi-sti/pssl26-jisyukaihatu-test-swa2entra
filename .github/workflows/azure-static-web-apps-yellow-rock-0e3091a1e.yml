@@ -31,6 +31,11 @@ jobs:
           app_location: "/" # App source code path
           output_location: "." # Built app content directory - optional
           ###### End of Repository/Build Configurations ######
+        env:
+          VITE_API_URL: ${{ secrets.VITE_API_URL }}
+          VITE_API_KEY: ${{ secrets.VITE_API_KEY }}
+          VITE_ADMIN_GROUP_ID: ${{ secrets.VITE_ADMIN_GROUP_ID }}
+          VITE_LEADER_GROUP_ID: ${{ secrets.VITE_LEADER_GROUP_ID }}
 
   close_pull_request_job:
     if: github.event_name == 'pull_request' && github.event.action == 'closed'
