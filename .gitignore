@@ -1,0 +1,2 @@
+# Entra ID(MSAL)疎通検証用のローカル設定（クライアントID・テナントID・関数キーを含むため非コミット）
+msal-config.js

@@ -19,6 +19,19 @@ jobs:
         with:
           submodules: true
           lfs: false
+      - name: Generate msal-config.js from secrets
+        run: |
+          cat > msal-config.js << 'EOF'
+          // GitHub Actions のシークレットから生成される検証用設定。コミットはされません。
+          window.MSAL_TEST_CONFIG = {
+              clientId: "${{ secrets.AAD_CLIENT_ID }}",
+              tenantId: "${{ secrets.AAD_TENANT_ID }}",
+              redirectUri: window.location.origin,
+              apiScope: "api://${{ secrets.AAD_CLIENT_ID }}/access_as_user",
+              functionAppBaseUrl: "${{ secrets.FUNCTION_APP_BASE_URL }}",
+              functionKey: "${{ secrets.FUNCTION_KEY }}",
+          };
+          EOF
       - name: Build And Deploy
         id: builddeploy
         uses: Azure/static-web-apps-deploy@v1
