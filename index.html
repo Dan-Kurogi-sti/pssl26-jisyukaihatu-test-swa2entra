@@ -176,6 +176,24 @@
             resultDiv.style.border = border;
         }
 
+        async function callBackend(accessToken) {
+            const url = `${cfg.functionAppBaseUrl}/api/content_entra?code=${encodeURIComponent(cfg.functionKey)}`;
+            const response = await fetch(url, {
+                headers: { Authorization: `Bearer ${accessToken}` },
+            });
+            const data = await response.json().catch(() => ({}));
+
+            if (response.status === 200) {
+                showResult(`✓ 疎通成功\nmessage: ${data.message}\nuser_id: ${data.user_id}\nrole_code: ${data.role_code}`, '#065f46', '#d1fae5', '2px solid #34d399');
+            } else if (response.status === 401) {
+                showResult(`✗ 認証エラー(401)\n${data.message || 'トークン無効・期限切れ・issuer/audience不一致の可能性'}`, '#991b1b', '#fee2e2', '2px solid #f87171');
+            } else if (response.status === 501) {
+                showResult(`⚠️ BE側の設定不備(501)\n${data.message || 'BE担当に連絡してください'}`, '#9a3412', '#ffedd5', '2px solid #fb923c');
+            } else {
+                showResult(`予期しないレスポンス(${response.status})\n${JSON.stringify(data)}`, '#374151', '#e5e7eb', '2px solid #9ca3af');
+            }
+        }
+
         if (!cfg || !cfg.clientId || !cfg.tenantId || !cfg.functionAppBaseUrl) {
             btn.disabled = true;
             showResult('⚠️ msal-config.js が未設定です。msal-config.example.js を参考に作成してください。', '#9a3412', '#ffedd5', '2px solid #fb923c');
@@ -188,43 +206,48 @@
                 },
                 cache: { cacheLocation: 'sessionStorage' },
             });
+            const request = { scopes: [cfg.apiScope] };
+
+            await msalApp.initialize();
+
+            // loginRedirect/acquireTokenRedirectでMicrosoftのログイン画面へ遷移した後、
+            // このページに戻ってきた際の結果をここで受け取る
+            const redirectResult = await msalApp.handleRedirectPromise();
+            if (redirectResult) {
+                btn.disabled = true;
+                showResult('リダイレクトから復帰しました。BEを呼び出しています...', '#1e3a8a', '#dbeafe', '2px solid #60a5fa');
+                try {
+                    await callBackend(redirectResult.accessToken);
+                } catch (error) {
+                    console.error('MSAL疎通検証エラー', error);
+                    showResult(`⚠️ エラーが発生しました\n${error.message || error}`, '#9a3412', '#ffedd5', '2px solid #fb923c');
+                } finally {
+                    btn.disabled = false;
+                }
+            }
 
             btn.addEventListener('click', async () => {
                 btn.disabled = true;
                 showResult('MSALログイン処理中...', '#1e3a8a', '#dbeafe', '2px solid #60a5fa');
                 try {
-                    await msalApp.initialize();
-                    const request = { scopes: [cfg.apiScope] };
                     const accounts = msalApp.getAllAccounts();
+                    if (accounts.length === 0) {
+                        // ページ全体がMicrosoftのログイン画面へ遷移する（戻り先はhandleRedirectPromiseで処理）
+                        await msalApp.loginRedirect(request);
+                        return;
+                    }
 
                     let tokenResponse;
                     try {
-                        if (accounts.length === 0) {
-                            tokenResponse = await msalApp.loginPopup(request);
-                        } else {
-                            tokenResponse = await msalApp.acquireTokenSilent({ ...request, account: accounts[0] });
-                        }
+                        tokenResponse = await msalApp.acquireTokenSilent({ ...request, account: accounts[0] });
                     } catch (silentError) {
-                        // acquireTokenSilent失敗時はポップアップにフォールバック
-                        console.warn('acquireTokenSilentに失敗したためpopupにフォールバックします', silentError);
-                        tokenResponse = await msalApp.acquireTokenPopup(request);
+                        // acquireTokenSilent失敗時はリダイレクトにフォールバック
+                        console.warn('acquireTokenSilentに失敗したためredirectにフォールバックします', silentError);
+                        await msalApp.acquireTokenRedirect({ ...request, account: accounts[0] });
+                        return;
                     }
 
-                    const url = `${cfg.functionAppBaseUrl}/api/content_entra?code=${encodeURIComponent(cfg.functionKey)}`;
-                    const response = await fetch(url, {
-                        headers: { Authorization: `Bearer ${tokenResponse.accessToken}` },
-                    });
-                    const data = await response.json().catch(() => ({}));
-
-                    if (response.status === 200) {
-                        showResult(`✓ 疎通成功\nmessage: ${data.message}\nuser_id: ${data.user_id}\nrole_code: ${data.role_code}`, '#065f46', '#d1fae5', '2px solid #34d399');
-                    } else if (response.status === 401) {
-                        showResult(`✗ 認証エラー(401)\n${data.message || 'トークン無効・期限切れ・issuer/audience不一致の可能性'}`, '#991b1b', '#fee2e2', '2px solid #f87171');
-                    } else if (response.status === 501) {
-                        showResult(`⚠️ BE側の設定不備(501)\n${data.message || 'BE担当に連絡してください'}`, '#9a3412', '#ffedd5', '2px solid #fb923c');
-                    } else {
-                        showResult(`予期しないレスポンス(${response.status})\n${JSON.stringify(data)}`, '#374151', '#e5e7eb', '2px solid #9ca3af');
-                    }
+                    await callBackend(tokenResponse.accessToken);
                 } catch (error) {
                     console.error('MSAL疎通検証エラー', error);
                     showResult(`⚠️ エラーが発生しました\n${error.message || error}`, '#9a3412', '#ffedd5', '2px solid #fb923c');
